@@ -2,6 +2,7 @@
 correct its guesses, and get the Venmo amount."""
 
 import base64
+import hmac
 import io
 import json
 import os
@@ -25,6 +26,33 @@ PERSON_B = "Jason"  # pays at the store, gets Venmo'd
 CATEGORIES = [SHARED, PERSON_B, PERSON_A]
 
 st.set_page_config(page_title="Groceries Splitter", page_icon="🧾", layout="wide")
+
+
+def secret(name: str) -> str:
+    """Look in Streamlit secrets (cloud), then environment / .env (local)."""
+    try:
+        val = st.secrets.get(name, "")
+    except Exception:  # no secrets.toml locally
+        val = ""
+    return val or os.getenv(name, "")
+
+
+def resolve_api_key() -> str:
+    """Sidebar login: an app password unlocks the owner's key; otherwise users paste their own."""
+    owner_key, password = secret("ANTHROPIC_API_KEY"), secret("APP_PASSWORD")
+    if owner_key and not password:  # no password configured (e.g. local use): just use the owner's key
+        return owner_key
+    entry = st.text_input(
+        "Password or Anthropic API key", type="password", help="Use the app password, or paste your own sk-ant-... key."
+    ).strip()
+    if not entry:
+        return ""
+    if password and owner_key and hmac.compare_digest(entry, password):
+        return owner_key
+    if entry.startswith("sk-ant-"):
+        return entry
+    st.error("Not the app password or an Anthropic API key.")
+    return ""
 
 
 # ---------------------------------------------------------------- rules
@@ -149,11 +177,7 @@ st.title("🧾 Groceries Splitter")
 
 with st.sidebar:
     st.header("Setup")
-    try:
-        api_key = st.secrets.get("ANTHROPIC_API_KEY", "")
-    except Exception:  # no secrets.toml locally
-        api_key = ""
-    api_key = api_key or os.getenv("ANTHROPIC_API_KEY", "") or st.text_input("Anthropic API key", type="password")
+    api_key = resolve_api_key()
 
     with st.expander("Rules (collapsed)", expanded=False):
         st.caption("Plain text sent to Claude. Add lines like `- DAVID PROT BAR -> Jason` for exact receipt text.")
@@ -182,7 +206,7 @@ all_files = list(files or []) + ([cam] if cam else [])
 
 if st.button("Read receipts", type="primary", disabled=not all_files):
     if not api_key:
-        st.error("Add your Anthropic API key in the sidebar (or Streamlit secrets).")
+        st.error("Enter the app password or your Anthropic API key in the sidebar.")
     else:
         with st.spinner("Reading receipts..."):
             try:

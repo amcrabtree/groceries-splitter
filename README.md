@@ -13,3 +13,6 @@ Push to GitHub, create the app on Streamlit Community Cloud (main file `app.py`)
 
 ## Rules
 Edit `default_rules.md` to change the defaults. Edits made in the app are lost on restart, so paste them into that file to keep them.
+
+## Access
+Set `APP_PASSWORD` (with `ANTHROPIC_API_KEY`) in `.env` or Streamlit Secrets. Users then enter either that password (uses your key) or their own `sk-ant-` key. With no password set, your key is used directly.
