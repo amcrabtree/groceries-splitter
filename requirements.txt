@@ -1,5 +1,6 @@
-streamlit>=1.40
+streamlit>=1.50
 anthropic>=0.40
 pandas
 pillow
 python-dotenv
+pillow-heif

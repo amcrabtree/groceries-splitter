@@ -12,8 +12,10 @@ import anthropic
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
+from pillow_heif import register_heif_opener
 from PIL import Image, ImageOps
 
+register_heif_opener()  # lets Pillow open iPhone HEIC photos
 load_dotenv()  # reads ANTHROPIC_API_KEY from .env locally
 DEFAULT_RULES = Path(__file__).parent / "default_rules.md"
 MODEL = "claude-sonnet-5-5"
@@ -95,7 +97,7 @@ USER_TEXT = "Read this receipt."
 def parse_receipt(client, file) -> dict:
     msg = client.messages.create(
         model=MODEL,
-        max_tokens=4000,
+        max_tokens=8000,
         system=SYSTEM.format(a=PERSON_A, b=PERSON_B, s=SHARED, rules=rules_prompt()),
         messages=[
             {
@@ -110,7 +112,8 @@ def parse_receipt(client, file) -> dict:
             }
         ],
     )
-    text = msg.content[0].text
+    # The reply may start with a thinking block, so join only the text blocks.
+    text = "".join(b.text for b in msg.content if b.type == "text")
     return json.loads(text[text.index("{") : text.rindex("}") + 1])
 
 
@@ -173,7 +176,7 @@ with st.sidebar:
         )
 
 st.subheader("1. Add receipts")
-files = st.file_uploader("Upload receipt photos", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True)
+files = st.file_uploader("Upload receipt photos", type=["jpg", "jpeg", "png", "webp", "heic", "heif"], accept_multiple_files=True)
 cam = st.camera_input("...or take a photo")
 all_files = list(files or []) + ([cam] if cam else [])
 
@@ -194,7 +197,7 @@ if df is not None and not df.empty:
     edited = st.data_editor(
         df,
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
         disabled=["Receipt", "Receipt text", "Flagged"],
         column_config={
             "Category": st.column_config.SelectboxColumn(options=CATEGORIES, required=True),
@@ -230,5 +233,5 @@ if df is not None and not df.empty:
 
     st.metric(f"{PERSON_A} owes {PERSON_B}", f"${owed:,.2f}")
     summary = pd.DataFrame({"Subtotal": sub, "With tax": with_tax}).round(2)
-    st.dataframe(summary, use_container_width=True)
+    st.dataframe(summary, width="stretch")
     st.text_input("Venmo note", f"Groceries {pd.Timestamp.today():%m/%d}")
